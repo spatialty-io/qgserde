@@ -135,8 +135,8 @@ QGIS 3.44, 4.0, 4.2, and 4.4.
 
 ## License
 
-qgserde is licensed under the GNU Affero General Public License, version 3 or
-any later version ([AGPL-3.0-or-later](LICENSE)).
+qgserde is licensed under the GNU General Public License, version 3 or
+any later version ([GPL-3.0-or-later](LICENSE)).
 
 Third-party material retains its original license. Fixture sources and their
 licenses are listed in

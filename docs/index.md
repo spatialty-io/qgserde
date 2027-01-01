@@ -521,7 +521,7 @@ For source setup and QGIS integration tests, see
 
 ## License
 
-qgserde is licensed under the GNU Affero General Public License, version 3 or
-any later version ([AGPL-3.0-or-later](https://github.com/Kanahiro/qgserde/blob/main/LICENSE)).
+qgserde is licensed under the GNU General Public License, version 3 or
+any later version ([GPL-3.0-or-later](https://github.com/Kanahiro/qgserde/blob/main/LICENSE)).
 Third-party material retains its original license; see the
 [fixture sources and licenses](https://github.com/Kanahiro/qgserde/blob/main/test/fixtures/README.md).
