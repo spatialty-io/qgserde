@@ -156,7 +156,6 @@ import type {
   QgsRasterLabelPlacementAttributes,
   QgsRasterLabelRenderingAttributes,
   QgsRasterLabelThinningAttributes,
-  QgsRasterRendererAttributes,
   QgsRasterResamplerAttributes,
   QgsRelationAttributes,
   QgsRelationFieldRefAttributes,
@@ -1542,14 +1541,23 @@ export interface QgsLayerMetadata extends QgsMetadataBase {
   temporalExtents?: QgsMetadataTemporalExtent[];
 }
 
+/** QGIS vector layer geometry type name, extensible for unknown or plugin types. */
+export type QgsGeometryType =
+  | "Point"
+  | "Line"
+  | "Polygon"
+  | "NoGeometry"
+  | "UnknownGeometry"
+  | (string & {});
+
 /** Vector layer settings. Feature data and attribute values are not included. */
 export interface QgsVectorLayer extends QgsMapLayerBase {
   /** Named style variants holding this layer type's settings. */
   styles?: QgsLayerStyles<QgsLayerStyle<QgsVectorLayer>>;
   /** Discriminant for a vector layer. */
   type: "vector";
-  /** QGIS geometry type name, such as `Point`. */
-  geometry?: string;
+  /** QGIS geometry type name, such as `Point`, `Line`, or `Polygon`. */
+  geometry?: QgsGeometryType;
   /** QGIS WKB geometry type string. */
   wkbType?: string;
   /** Whether the layer is read-only in QGIS. */
@@ -2844,48 +2852,169 @@ export interface QgsRasterTransparency {
   threeValuePixelList?: QgsPixelListEntryAttributes[];
 }
 
-/**
- * Raster renderer and its type-specific settings. QGIS reads only the parts
- * that apply to {@link QgsRasterRenderer.type}.
- */
-export interface QgsRasterRenderer {
-  /** QGIS renderer identifier, such as `multibandcolor`, `singlebandgray`, `singlebandpseudocolor`, `paletted`, or `hillshade`. */
-  type: string;
+/** Known QGIS vector renderer type names. */
+export type QgsVectorRendererType = Exclude<
+  QgsVectorRenderer["type"],
+  "unknown"
+>;
+
+/** Settings shared by all raster renderers. */
+export interface QgsRasterRendererBase {
   /** Renderer opacity: 0 is transparent and 1 is opaque in QGIS. */
   opacity?: number;
   /** Alpha band number. Special values, including unused-band markers, follow QGIS conventions. */
   alphaBand?: number;
-  /** Band for a single-band renderer, usually numbered from 1. */
+  /** Color rendered for no-data pixels, such as `255,0,0,255` or an empty string. */
+  nodataColor?: string;
+  /** How minimum and maximum values are computed, such as `limits` and `extent`. */
+  minMaxOrigin?: QgsMinMaxOriginAttributes;
+  /** Pixel transparency. */
+  transparency?: QgsRasterTransparency;
+  /** @internal */
+  readonly extensions?: QgsExtensions;
+}
+
+/** Draws a single color-data band directly, as used by WMS and XYZ tile layers. */
+export interface QgsSingleBandColorDataRenderer extends QgsRasterRendererBase {
+  /** Discriminant, matching the QGIS renderer name. */
+  type: "singlebandcolordata";
+  /** Band number, usually numbered from 1. */
   band?: number;
+}
+
+/** Draws a single raster band in grayscale. */
+export interface QgsSingleBandGrayRenderer extends QgsRasterRendererBase {
+  /** Discriminant, matching the QGIS renderer name. */
+  type: "singlebandgray";
+  /** Band number, usually numbered from 1. */
+  grayBand?: number;
+  /** Grayscale direction: `BlackToWhite` or `WhiteToBlack`. */
+  gradient?: "BlackToWhite" | "WhiteToBlack" | (string & {});
+  /** Single-band contrast enhancement, such as `minValue`, `maxValue`, and `algorithm`. */
+  contrastEnhancement?: QgsContrastEnhancementAttributes;
+  /** Legend settings of the grayscale ramp. */
+  legend?: QgsRampLegendSettingsAttributes;
+}
+
+/** Draws a single raster band using a color ramp shader. */
+export interface QgsSingleBandPseudoColorRenderer
+  extends QgsRasterRendererBase {
+  /** Discriminant, matching the QGIS renderer name. */
+  type: "singlebandpseudocolor";
+  /** Band number, usually numbered from 1. */
+  band?: number;
+  /** Lower bound used for classification. */
+  classificationMin?: number;
+  /** Upper bound used for classification. */
+  classificationMax?: number;
+  /** Pseudocolor shader. */
+  shader?: QgsColorRampShader;
+}
+
+/** Draws up to three raster bands as red, green, and blue channels. */
+export interface QgsMultiBandColorRenderer extends QgsRasterRendererBase {
+  /** Discriminant, matching the QGIS renderer name. */
+  type: "multibandcolor";
   /** Red band, usually numbered from 1. */
   redBand?: number;
   /** Green band, usually numbered from 1. */
   greenBand?: number;
   /** Blue band, usually numbered from 1. */
   blueBand?: number;
-  /** Other renderer settings, such as `grayBand`, `gradient`, `classificationMin`, or `azimuth`. */
-  attributes?: QgsRasterRendererAttributes;
-  /** How minimum and maximum values are computed, such as `limits` and `extent`. */
-  minMaxOrigin?: QgsMinMaxOriginAttributes;
-  /** Single-band contrast enhancement, such as `minValue`, `maxValue`, and `algorithm`. */
-  contrastEnhancement?: QgsContrastEnhancementAttributes;
   /** Red band contrast enhancement. */
   redContrastEnhancement?: QgsContrastEnhancementAttributes;
   /** Green band contrast enhancement. */
   greenContrastEnhancement?: QgsContrastEnhancementAttributes;
   /** Blue band contrast enhancement. */
   blueContrastEnhancement?: QgsContrastEnhancementAttributes;
-  /** Pixel transparency. */
-  transparency?: QgsRasterTransparency;
-  /** Pseudocolor shader. */
-  shader?: QgsColorRampShader;
+}
+
+/** Draws discrete raster values using a color palette. */
+export interface QgsPalettedRenderer extends QgsRasterRendererBase {
+  /** Discriminant, matching the QGIS renderer name. */
+  type: "paletted";
+  /** Band number, usually numbered from 1. */
+  band?: number;
   /** Paletted classes, each with `value`, `color`, `alpha`, and `label`. */
   palette?: QgsPaletteEntryAttributes[];
-  /** Source color ramp of a paletted renderer. */
+  /** Source color ramp used to generate the palette. */
   colorRamp?: QgsColorRamp;
-  /** Legend settings of a single-band gray renderer. */
-  legend?: QgsRampLegendSettingsAttributes;
 }
+
+/** Draws terrain shading from a single elevation band. */
+export interface QgsHillshadeRenderer extends QgsRasterRendererBase {
+  /** Discriminant, matching the QGIS renderer name. */
+  type: "hillshade";
+  /** Band number, usually numbered from 1. */
+  band?: number;
+  /** Light azimuth in degrees clockwise from north. */
+  azimuth?: number;
+  /** Light altitude angle in degrees above the horizon. */
+  angle?: number;
+  /** Vertical exaggeration factor. */
+  zfactor?: number;
+  /** Whether multidirectional hillshading is enabled. */
+  multidirection?: boolean;
+}
+
+/** Draws contour lines derived from a single elevation band. */
+export interface QgsContourRenderer extends QgsRasterRendererBase {
+  /** Discriminant, matching the QGIS renderer name. */
+  type: "contour";
+  /** Band number, usually numbered from 1. */
+  band?: number;
+  /** Spacing between contour lines (`contour-interval`). */
+  interval?: number;
+  /** Spacing between index contour lines (`contour-index-interval`). */
+  indexInterval?: number;
+  /** Downscale factor applied before contour extraction. */
+  downscale?: number;
+  /** Line symbol for regular contour lines (`name="contour"`). */
+  symbol?: QgsSymbol;
+  /** Line symbol for index contour lines (`name="index-contour"`). */
+  indexSymbol?: QgsSymbol;
+}
+
+/** Raster renderer whose type-specific settings are not modeled. They stay in extension data. */
+export interface QgsUnknownRasterRenderer extends QgsRasterRendererBase {
+  /** Discriminant for a raster renderer without type-specific modeling. */
+  type: "unknown";
+  /** QGIS raster renderer identifier, such as `singlecolor`. */
+  xmlType: string;
+}
+
+/**
+ * Raster renderer union discriminated by `type`.
+ *
+ * @example
+ * ```ts
+ * if (layer.type === "raster" && layer.renderer?.type === "hillshade")
+ *   layer.renderer.azimuth = 315;
+ * ```
+ */
+export type QgsRasterRenderer =
+  | QgsSingleBandColorDataRenderer
+  | QgsSingleBandGrayRenderer
+  | QgsSingleBandPseudoColorRenderer
+  | QgsMultiBandColorRenderer
+  | QgsPalettedRenderer
+  | QgsHillshadeRenderer
+  | QgsContourRenderer
+  | QgsUnknownRasterRenderer;
+
+/** Known QGIS raster renderer type names. */
+export type QgsRasterRendererType = Exclude<
+  QgsRasterRenderer["type"],
+  "unknown"
+>;
+
+/** Single-band numeric raster renderers, applicable to elevation-encoded tiles and single-band grids. */
+export type QgsSingleBandNumericRasterRenderer =
+  | QgsSingleBandPseudoColorRenderer
+  | QgsHillshadeRenderer
+  | QgsSingleBandGrayRenderer
+  | QgsPalettedRenderer
+  | QgsContourRenderer;
 
 /** No-data values of a raster band. */
 export interface QgsRasterNoData {

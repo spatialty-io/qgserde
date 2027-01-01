@@ -11,10 +11,9 @@ import {
   providerResamplingAttributes,
   rampLegendSettingsAttributes,
   rasterAttributeTableAttributes,
-  rasterRendererAttributes,
   rasterResamplerAttributes,
 } from "./attributes.generated.ts";
-import type { Entry, Spec } from "./spec.ts";
+import { type Entry, type Spec, union } from "./spec.ts";
 
 const attribute = (
   field: string,
@@ -70,82 +69,135 @@ export const contrast = (field: string): Entry => ({
   table: contrastEnhancementAttributes,
 });
 
-const rendererSpec: Spec = {
+const rendererType = attribute("type", "type", "string");
+
+const baseRendererEntries: Entry[] = [
+  attribute("opacity", "opacity"),
+  attribute("alphaBand", "alphaBand"),
+  attribute("nodataColor", "nodataColor", "string"),
+  {
+    kind: "object",
+    field: "transparency",
+    at: ["rasterTransparency"],
+    spec: {
+      tag: "rasterTransparency",
+      entries: [
+        {
+          kind: "records",
+          field: "singleValuePixelList",
+          table: pixelListEntryAttributes,
+          at: ["singleValuePixelList"],
+          item: "pixelListEntry",
+        },
+        {
+          kind: "records",
+          field: "threeValuePixelList",
+          table: pixelListEntryAttributes,
+          at: ["threeValuePixelList"],
+          item: "pixelListEntry",
+        },
+      ],
+    },
+  },
+  {
+    kind: "texts",
+    field: "minMaxOrigin",
+    at: ["minMaxOrigin"],
+    table: minMaxOriginAttributes,
+  },
+];
+
+const rendererVariant = (...entries: Entry[]): Spec => ({
   tag: "rasterrenderer",
-  entries: [
-    attribute("type", "type", "string"),
-    attribute("opacity", "opacity"),
-    attribute("alphaBand", "alphaBand"),
-    attribute("band", "band"),
-    attribute("redBand", "redBand"),
-    attribute("greenBand", "greenBand"),
-    attribute("blueBand", "blueBand"),
-    {
-      kind: "attributes",
-      field: "attributes",
-      table: rasterRendererAttributes,
-    },
-    {
-      kind: "object",
-      field: "transparency",
-      at: ["rasterTransparency"],
-      spec: {
-        tag: "rasterTransparency",
-        entries: [
-          {
-            kind: "records",
-            field: "singleValuePixelList",
-            table: pixelListEntryAttributes,
-            at: ["singleValuePixelList"],
-            item: "pixelListEntry",
-          },
-          {
-            kind: "records",
-            field: "threeValuePixelList",
-            table: pixelListEntryAttributes,
-            at: ["threeValuePixelList"],
-            item: "pixelListEntry",
-          },
-        ],
+  entries: [rendererType, ...baseRendererEntries, ...entries],
+});
+
+const rasterRenderer = union(
+  "rasterrenderer",
+  {
+    singlebandcolordata: rendererVariant(attribute("band", "band")),
+    singlebandgray: rendererVariant(
+      attribute("grayBand", "grayBand"),
+      attribute("gradient", "gradient", "string"),
+      contrast("contrastEnhancement"),
+      {
+        kind: "attributes",
+        field: "legend",
+        table: rampLegendSettingsAttributes,
+        at: ["rampLegendSettings"],
       },
-    },
-    {
-      kind: "texts",
-      field: "minMaxOrigin",
-      at: ["minMaxOrigin"],
-      table: minMaxOriginAttributes,
-    },
-    contrast("contrastEnhancement"),
-    contrast("redContrastEnhancement"),
-    contrast("greenContrastEnhancement"),
-    contrast("blueContrastEnhancement"),
-    {
-      kind: "object",
-      field: "shader",
-      at: ["rastershader", "colorrampshader"],
-      spec: colorRampShaderSpec,
-    },
-    {
-      kind: "records",
-      field: "palette",
-      table: paletteEntryAttributes,
-      at: ["colorPalette"],
-      item: "paletteEntry",
-    },
-    {
-      kind: "object",
-      field: "colorRamp",
-      at: ["colorramp"],
-      spec: colorRampSpec,
-    },
-    {
-      kind: "attributes",
-      field: "legend",
-      table: rampLegendSettingsAttributes,
-      at: ["rampLegendSettings"],
-    },
-  ],
-};
+    ),
+    singlebandpseudocolor: rendererVariant(
+      attribute("band", "band"),
+      {
+        kind: "attribute",
+        field: "classificationMin",
+        attribute: "classificationMin",
+        type: "number",
+        lenient: true,
+      },
+      {
+        kind: "attribute",
+        field: "classificationMax",
+        attribute: "classificationMax",
+        type: "number",
+        lenient: true,
+      },
+      {
+        kind: "object",
+        field: "shader",
+        at: ["rastershader", "colorrampshader"],
+        spec: colorRampShaderSpec,
+      },
+    ),
+    multibandcolor: rendererVariant(
+      attribute("redBand", "redBand"),
+      attribute("greenBand", "greenBand"),
+      attribute("blueBand", "blueBand"),
+      contrast("redContrastEnhancement"),
+      contrast("greenContrastEnhancement"),
+      contrast("blueContrastEnhancement"),
+    ),
+    paletted: rendererVariant(
+      attribute("band", "band"),
+      {
+        kind: "records",
+        field: "palette",
+        table: paletteEntryAttributes,
+        at: ["colorPalette"],
+        item: "paletteEntry",
+      },
+      {
+        kind: "object",
+        field: "colorRamp",
+        at: ["colorramp"],
+        spec: colorRampSpec,
+      },
+    ),
+    hillshade: rendererVariant(
+      attribute("band", "band"),
+      attribute("azimuth", "azimuth"),
+      attribute("angle", "angle"),
+      attribute("zfactor", "zfactor"),
+      attribute("multidirection", "multidirection", "boolean"),
+    ),
+    contour: rendererVariant(
+      attribute("band", "band"),
+      attribute("interval", "contour-interval"),
+      attribute("indexInterval", "contour-index-interval"),
+      attribute("downscale", "downscale"),
+      { kind: "symbol", field: "symbol", name: "contour", at: ["symbols"] },
+      {
+        kind: "symbol",
+        field: "indexSymbol",
+        name: "index-contour",
+        at: ["symbols"],
+      },
+    ),
+  },
+  ["pipe"],
+  baseRendererEntries,
+);
 
 /** Raster layer settings described declaratively. */
 export const rasterLayerSpec: Spec = {
@@ -163,10 +215,9 @@ export const rasterLayerSpec: Spec = {
       at: ["pipe", "provider", "resampling"],
     },
     {
-      kind: "object",
+      kind: "custom",
       field: "renderer",
-      at: ["pipe", "rasterrenderer"],
-      spec: rendererSpec,
+      custom: rasterRenderer,
     },
     {
       kind: "attributes",

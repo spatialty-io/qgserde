@@ -40,7 +40,8 @@ export function createRasterProject(): QgsProject {
       ...base("gray_raster_0001", "gray"),
       renderer: {
         type: "singlebandgray",
-        attributes: { grayBand: 1, gradient: "WhiteToBlack" },
+        grayBand: 1,
+        gradient: "WhiteToBlack",
         contrastEnhancement: {
           minValue: 1,
           maxValue: 4,
@@ -67,7 +68,8 @@ export function createRasterProject(): QgsProject {
       renderer: {
         type: "singlebandpseudocolor",
         band: 1,
-        attributes: { classificationMin: 1, classificationMax: 4 },
+        classificationMin: 1,
+        classificationMax: 4,
         shader: {
           attributes: {
             colorRampType: "DISCRETE",
@@ -119,7 +121,9 @@ export function createRasterProject(): QgsProject {
       renderer: {
         type: "hillshade",
         band: 1,
-        attributes: { azimuth: 300, angle: 40, zfactor: 2 },
+        azimuth: 300,
+        angle: 40,
+        zfactor: 2,
       },
     },
   );

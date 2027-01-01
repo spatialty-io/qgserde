@@ -197,16 +197,23 @@ test("raster layers have typed band settings; future types have an explicit fall
   const layer = project.layers[0]!;
   assert.equal(layer.type, "raster");
   if (layer.type !== "raster") throw new Error("Expected raster");
-  assert.equal(layer.renderer!.redBand, 1);
-  assert.equal(layer.renderer!.opacity, 0.75);
-  layer.renderer!.redBand = 3;
-  layer.renderer!.blueBand = 1;
+  if (layer.renderer?.type !== "multibandcolor")
+    throw new Error("Expected multibandcolor");
+  assert.equal(layer.renderer.redBand, 1);
+  assert.equal(layer.renderer.opacity, 0.75);
+  layer.renderer.redBand = 3;
+  layer.renderer.blueBand = 1;
   const unknown = project.layers[1]!;
   assert.equal(unknown.type, "unknown");
   if (unknown.type === "unknown") assert.equal(unknown.xmlType, "future");
   const output = serializeQgs(project, { version: "4.2" });
   const updated = parseQgs(output).layers[0]!;
-  assert.equal(updated.type === "raster" && updated.renderer!.redBand, 3);
+  assert.equal(
+    updated.type === "raster" &&
+      updated.renderer?.type === "multibandcolor" &&
+      updated.renderer.redBand,
+    3,
+  );
   assert.match(output, /<custom value="keep"\/>/u);
   assert.match(output, /<plugin-data\/>/u);
 });
