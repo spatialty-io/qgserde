@@ -210,19 +210,45 @@ children stay with the element that contains them.
 
 ### Raster rendering
 
-`QgsRasterRenderer` keeps band numbers and opacity typed, and models the parts
-each renderer type uses: contrast enhancements, min/max origin, a pseudocolor
-`shader` with color `items`, a paletted `palette`, pixel `transparency`, and
-legend settings. Settings QGIS stores as attributes, such as
-`classificationMin`, are typed attribute groups; settings stored as child text,
-such as `minValue`, are typed child-text groups. The layer's
-`brightnessContrast`, `hueSaturation`, `resampler`, `resamplingStage`,
-`providerResampling`, and per-band `noData` hold the other pipe stages.
-Raster layers also model file-based `attributeTables` and, for QGIS 4, pixel
-value `labeling`.
+Check `renderer.type` to narrow `QgsRasterRenderer`. The discriminants match
+QGIS's raster renderer names: `singlebandcolordata`, `singlebandgray`,
+`singlebandpseudocolor`, `multibandcolor`, `paletted`, `hillshade`, and
+`contour`. Unrecognized renderers (such as plugin or newer renderers) become
+`unknown`, with the QGIS name in `xmlType` and their type-specific settings in
+extension data. Each variant models its own band numbers, attributes, contrast
+enhancements, pseudocolor `shader`, `palette`, or contour line `symbol` /
+`indexSymbol`, while sharing `opacity`, `alphaBand`, `nodataColor`,
+`minMaxOrigin`, and pixel `transparency`. The layer's `brightnessContrast`,
+`hueSaturation`, `resampler`, `resamplingStage`, `providerResampling`, and
+per-band `noData` hold the other pipe stages. Raster layers also model
+file-based `attributeTables` and, for QGIS 4, pixel value `labeling`.
 
 Removing an optional setting removes the element that stores it; a list stored
 in its own container, such as `noData`, removes the container.
+
+### Layer constraints and validation
+
+`parseQgs` and `serializeQgs` preserve XML losslessly without rejecting
+provider- or geometry-incompatible renderer combinations that may exist in
+projects being edited. To inspect QGIS compatibility rules or validate a model,
+use the constraint helpers:
+
+- `parseWmsSource(source)` parses QGIS `wms` provider URIs (`type`, `url`,
+  `layers`, `styles`, `zmin`, `zmax`, `interpretation`, and raw `params`).
+- `getSupportedRasterRenderers(layer)` returns the raster renderer types
+  supported by a layer's provider and WMS `interpretation` (`singlebandcolordata`
+  for color WMS/XYZ tiles; single-band numeric renderers for elevation-encoded
+  tiles; all modeled types for providers such as `gdal`).
+- `getSupportedVectorRenderers(layer, { nested })` returns vector renderer types
+  compatible with `layer.geometry` (or allowed inside wrapper renderers when
+  `nested` is `true`).
+- `getSupportedSymbolType(geometry)` and
+  `getSupportedSymbolLayerClasses(symbolType)` expose symbol compatibility.
+- `isWmsColorRasterLayer(layer)` and `isWmsElevationRasterLayer(layer)` narrow
+  WMS raster layers to compatible renderer subsets.
+- `validateLayer(layer)` and `validateProject(project)` return structured
+  `QgsDiagnostic` items for unsupported renderers, symbol/geometry mismatches,
+  and unrecognized WMS `interpretation` values.
 
 ### Fields, forms, and other layer settings
 

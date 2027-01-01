@@ -183,7 +183,7 @@ test("removes vector renderers, fields and common scalars while preserving unrel
 
 test("raster renderer removal retains other pipe stages", () => {
   const source = readXml(
-    '<maplayer type="raster"><id>raster_layer_001</id><pipe><brightnesscontrast value="keep"/><rasterrenderer type="multibandcolor" opacity="0" alphaBand="-1" band="1" redBand="1" greenBand="2" blueBand="3"/></pipe></maplayer>',
+    '<maplayer type="raster"><id>raster_layer_001</id><pipe><brightnesscontrast value="keep"/><rasterrenderer type="multibandcolor" opacity="0" alphaBand="-1" redBand="1" greenBand="2" blueBand="3"/></pipe></maplayer>',
   ).root;
   const codec = new ExtensionCodec();
   const layer = readLayer(source, codec);
@@ -192,7 +192,6 @@ test("raster renderer removal retains other pipe stages", () => {
     type: "multibandcolor",
     opacity: 0,
     alphaBand: -1,
-    band: 1,
     redBand: 1,
     greenBand: 2,
     blueBand: 3,

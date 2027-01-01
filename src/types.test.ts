@@ -8,7 +8,15 @@ import type {
   QgsVariant,
   QgsVectorLayer,
 } from "./index.ts";
-import { createProject, serializeQgs } from "./index.ts";
+import {
+  createProject,
+  getSupportedRasterRenderers,
+  getSupportedVectorRenderers,
+  isWmsColorRasterLayer,
+  isWmsElevationRasterLayer,
+  serializeQgs,
+  validateProject,
+} from "./index.ts";
 
 /** Compile-time assertions. This function is intentionally never executed. */
 export function checkPublicTypes(
@@ -119,11 +127,80 @@ export function checkPublicTypes(
     void [property, invalidVariant];
   }
   if (layer.type === "raster") {
-    const band: number | undefined = layer.renderer?.redBand;
-    void band;
+    const renderer = layer.renderer;
+    // @ts-expect-error RGB bands require narrowing the raster renderer type.
+    renderer?.redBand;
+    switch (renderer?.type) {
+      case "multibandcolor": {
+        const band: number | undefined = renderer.redBand;
+        void band;
+        break;
+      }
+      case "singlebandgray": {
+        const grayBand: number | undefined = renderer.grayBand;
+        void grayBand;
+        break;
+      }
+      case "singlebandpseudocolor": {
+        const min: number | undefined = renderer.classificationMin;
+        void min;
+        break;
+      }
+      case "hillshade": {
+        const azimuth: number | undefined = renderer.azimuth;
+        void azimuth;
+        break;
+      }
+      case "contour": {
+        const interval: number | undefined = renderer.interval;
+        const symbol: QgsSymbol | undefined = renderer.symbol;
+        void [interval, symbol];
+        break;
+      }
+      case "paletted": {
+        const count: number | undefined = renderer.palette?.length;
+        void count;
+        break;
+      }
+      case "singlebandcolordata": {
+        const band: number | undefined = renderer.band;
+        void band;
+        break;
+      }
+      case "unknown": {
+        const xmlType: string = renderer.xmlType;
+        void xmlType;
+        break;
+      }
+      case undefined:
+        break;
+      default: {
+        const exhaustive: never = renderer;
+        void exhaustive;
+      }
+    }
+    if (isWmsColorRasterLayer(layer)) {
+      if (layer.renderer && layer.renderer.type !== "unknown") {
+        const type: "singlebandcolordata" = layer.renderer.type;
+        void type;
+      }
+    }
+    if (isWmsElevationRasterLayer(layer)) {
+      if (layer.renderer && layer.renderer.type !== "unknown") {
+        // @ts-expect-error Color-data renderer is excluded from elevation WMS layers.
+        const invalidType: "singlebandcolordata" = layer.renderer.type;
+        void invalidType;
+      }
+    }
+    void getSupportedRasterRenderers(layer);
     // @ts-expect-error Raster layers do not have vector field configurations.
     layer.fields;
   }
+  if (layer.type === "vector") {
+    void getSupportedVectorRenderers(layer);
+    void getSupportedVectorRenderers(layer, { nested: true });
+  }
+  void validateProject(project);
   if (layer.type === "point-cloud") {
     const pointCloud: QgsPointCloudLayer = layer;
     const type: string | undefined = layer.renderer?.type;

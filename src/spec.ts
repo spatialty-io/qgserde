@@ -115,6 +115,8 @@ export type Entry =
       attribute: string;
       type: Scalar;
       at?: At;
+      /** Leave values that do not parse (such as QGIS `nan` bounds) unmodeled instead of failing. */
+      lenient?: true;
     }
   /** Every attribute not claimed by an "attribute" entry at the same path, as strings. */
   | {
@@ -566,7 +568,9 @@ export function readSpec(
       case "attribute": {
         const raw = target.attributes[entry.attribute];
         if (raw === undefined) break;
-        const value = readScalar(raw, entry.type);
+        const value = entry.lenient
+          ? parseTyped(raw, entry.type)
+          : readScalar(raw, entry.type);
         if (value !== undefined) setPath(model, fieldPath(entry.field), value);
         break;
       }
@@ -698,15 +702,24 @@ export function captureSpec(
       case "texts":
         if (target) captureTexts(target, entry.table, codec, at);
         break;
-      case "attribute":
-        codec.bindAttribute(
-          target,
-          entry.attribute,
-          at,
-          spelledAsFlag(entry.type, target?.attributes[entry.attribute]),
-          spelling(entry.type, target?.attributes[entry.attribute]),
-        );
+      case "attribute": {
+        const raw = target.attributes[entry.attribute];
+        const parsed =
+          raw === undefined
+            ? undefined
+            : entry.lenient
+              ? parseTyped(raw, entry.type)
+              : readScalar(raw, entry.type);
+        if (parsed !== undefined)
+          codec.bindAttribute(
+            target,
+            entry.attribute,
+            at,
+            spelledAsFlag(entry.type, raw),
+            spelling(entry.type, raw),
+          );
         break;
+      }
       case "attributes":
         if (target)
           captureTyped(target, entry.table, codec, at, claimed(spec, entry));
@@ -950,8 +963,16 @@ export function writeSpec(
       }
       case "attribute": {
         const host = existing ?? ensurePath(element, entry.at);
-        if (value === undefined) delete host.attributes[entry.attribute];
-        else
+        if (value === undefined) {
+          const raw = host.attributes[entry.attribute];
+          const parsed =
+            raw === undefined
+              ? undefined
+              : entry.lenient
+                ? parseTyped(raw, entry.type)
+                : readScalar(raw, entry.type);
+          if (parsed !== undefined) delete host.attributes[entry.attribute];
+        } else
           putAttribute(
             host,
             entry.attribute,
@@ -1156,7 +1177,12 @@ export function writeOwned(
  * Unrecognized types read as `{ type: "unknown", xmlType }` and keep their
  * settings in extension data.
  */
-export function union(tag: string, specs: Record<string, Spec>): Custom {
+export function union(
+  tag: string,
+  specs: Record<string, Spec>,
+  at: At = [],
+  unknownEntries: readonly Entry[] = [],
+): Custom {
   const unknown: Spec = {
     tag,
     entries: [
@@ -1166,6 +1192,7 @@ export function union(tag: string, specs: Record<string, Spec>): Custom {
         attribute: "type",
         type: "string",
       },
+      ...unknownEntries,
     ],
   };
   const specFor = (model: Model): Spec => {
@@ -1183,7 +1210,8 @@ export function union(tag: string, specs: Record<string, Spec>): Custom {
   };
   return {
     read(element, codec) {
-      const child = findChild(element, tag);
+      const host = locate(element, at);
+      const child = host && findChild(host, tag);
       if (!child) return undefined;
       const type = child.attributes.type ?? "";
       const spec = Object.hasOwn(specs, type) ? specs[type] : undefined;
@@ -1201,12 +1229,22 @@ export function union(tag: string, specs: Record<string, Spec>): Custom {
     write(value, element, codec, target) {
       if (value !== undefined && !isMap(value))
         throw new QgsError("INVALID_EDIT", `${tag} must be an object`);
+      if (value === undefined) {
+        const host = locate(element, at);
+        if (!host) return;
+        remove(host, tag);
+        if (
+          at.length &&
+          !host.children.length &&
+          !Object.keys(host.attributes).length
+        )
+          removePath(element, at);
+        return;
+      }
       replaceChildren(
-        element,
+        ensurePath(element, at),
         [tag],
-        value === undefined
-          ? []
-          : [writeOwned(specFor(value), value, codec, target)],
+        [writeOwned(specFor(value), value, codec, target)],
       );
     },
   };
