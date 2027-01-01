@@ -2,7 +2,7 @@
   "name": "qgserde",
   "version": "0.4.0",
   "description": "Editable, information-preserving QGIS project XML for TypeScript",
-  "license": "AGPL-3.0-or-later",
+  "license": "GPL-3.0-or-later",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Kanahiro/qgserde.git"
